@@ -1,5 +1,101 @@
 # PART 6 — select()
 
+`select()` lets **one thread watch many file descriptors (like sockets, pipes, or files) at the same time** without freezing on one or spinning the CPU in a busy loop.
+
+It **only tells you which ones are ready**—it does not read or write data for you. You still call `read()`, `write()`, or `accept()` yourself.
+
+---
+
+### Why `select()` Exists
+
+* **Blocking I/O** makes a thread sleep on one descriptor at a time. Watching 1,000 connections needs 1,000 threads, which wastes memory and scheduler overhead.
+* **Nonblocking spin loops** check descriptors over and over in a tight loop, burning nearly 100% CPU while waiting for nothing to happen.
+* **`select()`** puts your thread to sleep in the kernel until **at least one** descriptor in your set is ready (or a timeout runs out), then wakes you up.
+
+Think of a restaurant host sitting at a counter with buzzers for several tables: the host waits calmly until a buzzer lights up, handles that table, and goes back to waiting.
+
+---
+
+### How `select()` Works
+
+```cpp
+int select(int nfds,
+           fd_set *readfds,
+           fd_set *writefds,
+           fd_set *exceptfds,
+           struct timeval *timeout);
+
+```
+
+* **`nfds`**: The **highest descriptor number + 1** (not the count of descriptors). For example, if your watched descriptors are `3` and `5`, pass `6`.
+* **`readfds` / `writefds` / `exceptfds**`: Sets of descriptors you want to check. Pass `nullptr` (or `NULL`) for any set you do not need.
+* **Read-ready** means a `read()`/`recv()` won't block: data is waiting, a listening socket has a pending connection, or the peer closed the connection (**EOF**, where `read()` returns `0`).
+* **Write-ready** means a `write()`/`send()` has buffer space so it won't block immediately (not that it will send everything in one go).
+* **Except-ready** is for special conditions like TCP out-of-band data—not normal errors.
+
+
+* **`timeout`**:
+* `nullptr` (`NULL`): wait forever until something is ready.
+* `{0, 0}`: check right now and return immediately without sleeping.
+* Positive time: wait at most that long.
+
+
+* **Return value**:
+* Greater than `0`: total number of ready descriptors across the sets. Check each one with `FD_ISSET()`.
+* `0`: timeout expired with nothing ready.
+* `-1`: an error occurred (check `errno`; if `errno == EINTR`, a signal interrupted it and you can usually retry).
+
+
+
+---
+
+### Four Beginner Rules That Prevent Bugs
+
+1. **`select()` overwrites your sets and can update `timeout`.** After `select()` returns, `readfds` only keeps the descriptors that are ready. Always clear and rebuild your sets—and reset `timeout`—on every loop pass.
+2. **`select()` is level-triggered.** If data is sitting unread in a descriptor and you do not read it, the next `select()` will report it ready again right away.
+3. **Read-ready includes EOF.** When a writer closes its end of a pipe or socket, `select()` marks it readable. Your next `read()` returns `0`, which tells you the peer closed—if you ignore that `0` and loop, you can get stuck.
+4. **Keep descriptors nonblocking in real loops.** Readiness can sometimes be stale or a `write()` may only accept part of your buffer, so nonblocking mode keeps your program from getting stuck.
+
+---
+
+### Typical Loop Shape
+
+```cpp
+for (;;) {
+    fd_set rs;
+    FD_ZERO(&rs);
+    int maxfd = -1;
+
+    for (int fd : watched_fds) {
+        FD_SET(fd, &rs);
+        if (fd > maxfd) maxfd = fd;
+    }
+
+    timeval tv{2, 0}; // 2 seconds
+    int ready = select(maxfd + 1, &rs, nullptr, nullptr, &tv);
+    if (ready < 0) {
+        if (errno == EINTR) continue;
+        break;
+    }
+    if (ready == 0) {
+        // Timed out; do periodic tasks if needed
+        continue;
+    }
+
+    for (int fd : watched_fds) {
+        if (FD_ISSET(fd, &rs)) {
+            // Perform read()/accept() here
+        }
+    }
+}
+
+```
+
+### Quick Recap
+
+* `select()` is great when watching a small set of descriptors portably with almost zero idle CPU.
+* Its main limits—rebuilding bitsets each time, scanning up to `nfds`, and a fixed `FD_SETSIZE` cap (commonly `1024` on glibc)—are why systems at high connection counts move on to `poll()` and `epoll()`.
+
 ## Chapter 6.1 — select(): Waiting on Many Descriptors with One Call
 
 ### 🧠 One-Sentence Mental Model
