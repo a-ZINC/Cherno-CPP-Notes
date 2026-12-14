@@ -1,7 +1,7 @@
 # 📦 Storage Systems: Lecture 1
 **NPTEL · Prof. Gopinath, IISc** · Introduction and motivation
 
-**How to use:** read a section → answer "Check yourself" *before* opening it → run the 🛠️ practical.
+**How to use:** read the What / Why / How box → read the section → answer "Check yourself" *before* opening it → run the 🛠️ practical.
 Practicals need Linux (on Windows, use WSL) and take 2–5 minutes each. Run them in an empty folder:
 ```bash
 mkdir storage-lab && cd storage-lab
@@ -20,6 +20,13 @@ mkdir storage-lab && cd storage-lab
 ---
 
 ## 1. Why storage matters `1:06`
+
+> **What:** A storage system keeps data and gives it back later.
+>
+> **Why:** Data is huge and valuable, and storage is now a field of its own.
+>
+> **How:** A network connects the processor to storage, replacing the short electrical wire.
+
 **Before:** storage was wired to the CPU by an electrical bus, only a few metres long.
 **After:** fast networks replaced the wire, so storage can live far away.
 
@@ -36,6 +43,13 @@ Fast networks.
 ---
 
 ## 2. Design challenges `4:29`
+
+> **What:** The problems a storage designer has to solve.
+>
+> **Why:** If you ignore them, the system becomes slow, loses data or costs too much.
+>
+> **How:** Each problem gets its own technique, such as copies for errors and encryption for security.
+
 | Challenge | In simple words |
 |---|---|
 | Concurrency | Don't make the fast CPU wait for slow storage |
@@ -55,6 +69,13 @@ Managing the storage costs far more than buying it.
 ---
 
 ## 3. Why storage is different `8:03`
+
+> **What:** What makes storage harder than, say, networking.
+>
+> **Why:** Data may have to stay safe and readable for decades.
+>
+> **How:** Keep the data, plus the keys and format description needed to read it.
+
 **Network security is across space. Storage security is across space AND time.**
 
 | | Network | Storage |
@@ -75,6 +96,13 @@ The encryption key, and the knowledge of how to read the format.
 ---
 
 ## 4. Core functions: Name, Store, Access `11:40`
+
+> **What:** The basic jobs: naming, storing and accessing data.
+>
+> **Why:** You can't get data back unless it has a name, a place and a way to read it.
+>
+> **How:** Give it a path or hash, write it with its metadata, then read it sequentially or randomly.
+
 1. **Name:** by a path or index, or by a hash of the contents (**content-based storage**).
 2. **Store:** may also compress, encrypt, encode or **de-duplicate** (don't store the same data twice).
 3. **Access:** sequential is usually much faster than random. Writes can be in-place or out-of-place.
@@ -84,6 +112,13 @@ The encryption key, and the knowledge of how to read the format.
 Data is often copied in memory and on disk, which raises **atomicity** and **consistency** problems (later lectures).
 
 ### 🛠️ Practical A: names from content, and metadata
+
+> **What:** Hash three small files and view a file's details.
+>
+> **Why:** To see content-based naming and metadata for real.
+>
+> **How:** `sha256sum` makes a name from the contents; `stat` prints the metadata.
+
 ```bash
 echo "hello storage" > a.txt
 cp a.txt b.txt
@@ -101,7 +136,21 @@ stat a.txt
 ---
 
 ## 5. Two file system examples `19:04`
+
+> **What:** A file system organises raw blocks into files. ext2 is for one computer; GFS spreads files over many.
+>
+> **Why:** Comparing them shows that the design follows the workload.
+>
+> **How:** ext2 finds blocks through inode pointers. GFS asks a Master where chunks are.
+
 ### ext2 (Linux, 1992–93; ideas from the BSD file system)
+
+> **What:** A classic Linux file system.
+>
+> **Why:** Most files are small, but big ones must fit too.
+>
+> **How:** An inode points to data directly, or through extra pointer blocks.
+
 An **inode** holds pointers to the file's data blocks.
 ```mermaid
 graph LR
@@ -124,6 +173,13 @@ With 4 KB blocks and 4-byte pointers:
 **Good:** small files are quick. **Problem:** far parts of big files need extra lookups, which hurts video and audio.
 
 ### GFS (Google File System)
+
+> **What:** Google's file system running across many machines.
+>
+> **Why:** The data is too big for one machine, and disks fail often.
+>
+> **How:** Split files into chunks, copy each chunk, and let a Master track locations.
+
 ```mermaid
 graph LR
   A[Application] -->|1. where is the file?| M[Master: metadata]
@@ -135,6 +191,13 @@ graph LR
 - Built for huge files that are mostly appended to and then read.
 
 ### 🛠️ Practical B: see indirect blocks yourself
+
+> **What:** Store a small and a big file on a practice ext2 disk.
+>
+> **Why:** To see exactly when an indirect block appears.
+>
+> **How:** `mke2fs` creates the file system; `debugfs` copies files in and shows their blocks.
+
 No root needed; it uses a practice disk inside a file.
 ```bash
 truncate -s 20M disk.img
@@ -156,6 +219,13 @@ Look at `BLOCKS:` at the bottom. (Press `q` if a pager opens.)
 ---
 
 ## 6. The storage stack `25:59`
+
+> **What:** The layers a request passes through between your program and the device.
+>
+> **Why:** Layers hide detail, so a program need not know which device it uses.
+>
+> **How:** Each layer does its own job and hands the request to the next.
+
 Storage is built in layers:
 **Application (buffers, e.g. libc) → File → Block → Device**
 
@@ -177,6 +247,13 @@ The lower layer.
 ---
 
 ## 7. Performance `29:01`
+
+> **What:** Ways to make slow storage feel fast.
+>
+> **Why:** Storage is often the slowest part, so everything else ends up waiting.
+>
+> **How:** Cache, read ahead, merge, reorder, run in the background and work in parallel.
+
 Memory takes **nanoseconds**, disk takes **milliseconds**: about 100,000 to 1,000,000 times slower.
 
 **Cost, capacity, speed: you can't easily have all three.** Storage favours cost and capacity, then recovers speed with tricks:
@@ -194,6 +271,13 @@ Memory takes **nanoseconds**, disk takes **milliseconds**: about 100,000 to 1,00
 Old software also assumes spinning disks with tracks, which isn't true for SSDs.
 
 ### 🛠️ Practical C: the price of waiting
+
+> **What:** Write the same amount of data two ways.
+>
+> **Why:** To feel how costly waiting for storage is.
+>
+> **How:** `dd` writes 1000 blocks; `oflag=dsync` makes it wait after each one.
+
 ```bash
 dd if=/dev/zero of=fast.bin bs=4k count=1000
 dd if=/dev/zero of=safe.bin bs=4k count=1000 oflag=dsync
@@ -208,6 +292,13 @@ The second is much slower. In one test run: 2.2 GB/s vs 28 MB/s. Your numbers wi
 ---
 
 ## 8. Protocols and virtualization `38:33`
+
+> **What:** Protocols are the rules for talking to storage. Virtualization makes one thing look like another.
+>
+> **Why:** Slow devices shouldn't block the CPU or bus, and hosts shouldn't need changes when storage changes.
+>
+> **How:** Use interrupts, HBAs and split-phase transactions, and have the storage speak SCSI.
+
 - Waiting or polling is too costly, so the device **interrupts** when done.
 - The **HBA (Host Bus Adaptor)** handles most interrupts for the CPU, and splits and reassembles data.
 - **Split-phase transaction:** send the request, release the bus; the disk takes the bus back when it is ready.
